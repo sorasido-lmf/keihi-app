@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14523f">
+<meta name="apple-mobile-web-app-title" content="経費登録">
+<title>経費登録</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>経費登録</h1>
+  <span id="who"></span>
+</header>
+<main>
+  <p id="banner" role="status" hidden></p>
+
+  <section id="v-login" hidden>
+    <h2>Googleでログイン</h2>
+    <p>登録された方だけが使えます。</p>
+    <div id="gbtn"></div>
+  </section>
+
+  <section id="v-shoot" hidden>
+    <label class="shoot">
+      <input id="camera" type="file" accept="image/*" capture="environment">
+      <span>領収書を撮る</span>
+    </label>
+    <label class="btn ghost">
+      <input id="library" type="file" accept="image/*">
+      <span>写真から選ぶ</span>
+    </label>
+    <p class="hint">1枚ずつ、四隅が入るように平らに置いて撮ってください。</p>
+  </section>
+
+  <section id="v-edit" hidden>
+    <img id="photo" alt="撮影した領収書">
+    <p id="reading" role="status" hidden>領収書を読み取っています…</p>
+    <ul id="notes" hidden></ul>
+    <form id="form" novalidate>
+      <label>領収日<input id="f-date" type="date" required></label>
+      <label>支払先<input id="f-payee" maxlength="80" autocomplete="off" required></label>
+      <label>金額（税込の合計・円）<input id="f-total" inputmode="numeric" autocomplete="off" required></label>
+      <fieldset>
+        <legend>支払方法</legend>
+        <div class="seg">
+          <label><input type="radio" name="payment" value="現金"><span>現金</span></label>
+          <label><input type="radio" name="payment" value="カード"><span>カード</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>部門と科目</legend>
+        <div id="lines"></div>
+        <button type="button" id="add-line" class="text">部門・科目を分ける</button>
+        <p id="diff" class="err" hidden></p>
+      </fieldset>
+      <label>メモ（任意）<input id="f-memo" maxlength="200" autocomplete="off"></label>
+      <label id="post-row" class="check" hidden><input id="f-post" type="checkbox" checked><span>帳簿（<b id="ledger"></b>）にもすぐ記入する</span></label>
+      <button id="save" class="btn">登録する</button>
+      <button type="button" id="cancel" class="text">やめる</button>
+    </form>
+  </section>
+
+  <section id="v-list" hidden>
+    <h2>登録した領収書</h2>
+    <div id="items"></div>
+  </section>
+</main>
+<nav hidden>
+  <button data-view="shoot">撮る</button>
+  <button data-view="list">一覧</button>
+</nav>
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <h2 id="dlg-title"></h2>
+  <ul id="dlg-list"></ul>
+  <div class="row"><button id="dlg-no" class="btn ghost">戻る</button><button id="dlg-yes" class="btn"></button></div>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
