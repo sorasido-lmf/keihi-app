@@ -4,40 +4,13 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { day, fakeSheet, fakeServices } from '../fake-sheets.js';
 
-const code = readFileSync(new URL('../gas/Code.js', import.meta.url), 'utf8');
+const code = ['Code', 'Book'].map((f) => readFileSync(new URL(`../gas/${f}.js`, import.meta.url), 'utf8')).join('\n');
 const IMG = '/9j/' + 'A'.repeat(40);
 const ID = '11111111-1111-4111-8111-111111111111';
 const BOSS = 'boss@example.com';
 const STAFF = 'staff@example.com';
-const day = (s) => new Date(s + 'T00:00:00+09:00');
-
-function fakeSheet(rows) {
-  return {
-    rows,
-    getLastRow: () => rows.length,
-    getMaxRows: () => 1000,
-    getDataRange() { return this.getRange(1, 1, rows.length, Math.max(...rows.map((r) => r.length))); },
-    getRange(r, c, h = 1, w = 1) {
-      const self = this;
-      return {
-        getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => rows[r - 1 + i]?.[c - 1 + j] ?? '')),
-        setValues(v) {
-          if (self.fail) throw new Error('入力規則');
-          v.forEach((line, i) => {
-            rows[r - 1 + i] ??= [];
-            line.forEach((x, j) => { rows[r - 1 + i][c - 1 + j] = x; });
-          });
-        },
-        clearContent() {
-          for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) if (rows[r - 1 + i]) rows[r - 1 + i][c - 1 + j] = '';
-        },
-        copyTo() {},
-      };
-    },
-  };
-}
-
 function world({ claude, claims, failLedger } = {}) {
   const ledger = fakeSheet([
     ['領収日', '部門', '支払先', '項目', '金額', '現金/カード', 'チェック'],
@@ -59,19 +32,16 @@ function world({ claude, claims, failLedger } = {}) {
   const calls = [];
   const files = [];
   const aiCalls = () => calls.filter((c) => c.url.includes('anthropic'));
+  const services = fakeServices(books, props);
   const ctx = vm.createContext({
     console: { log() {}, error() {} },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
-    CacheService: { getScriptCache: () => ({ get: () => null, put() {} }) },
-    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
-    SpreadsheetApp: { openById: (id) => ({ getSheetByName: (n) => books[id][n] }), flush() {}, CopyPasteType: {} },
+    ...services,
     DriveApp: { getFolderById: () => ({ createFile: (b) => { files.push(b); return { getUrl: () => 'https://drive.google.com/x' }; } }) },
     ContentService: { MimeType: {}, createTextOutput: (s) => ({ setMimeType: () => s }) },
     Utilities: {
-      sleep() {}, base64Decode: (s) => s, newBlob: (d, t, name) => ({ name }), DigestAlgorithm: {},
-      computeDigest: (_, s) => [...crypto.createHash('sha256').update(s).digest()],
-      formatDate: (d) => new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10),
-      parseDate: day,
+      ...services.Utilities,
+      base64Decode: (x) => x, newBlob: (d, t, name) => ({ name }), DigestAlgorithm: {},
+      computeDigest: (_, x) => [...crypto.createHash('sha256').update(x).digest()],
     },
     UrlFetchApp: {
       fetch(url, opt) {
@@ -91,7 +61,7 @@ function world({ claude, claims, failLedger } = {}) {
   const call = (email, action, body = {}) => JSON.parse(ctx.doPost({
     postData: { contents: JSON.stringify({ action, idToken: email + '|xxxxxxxxxxxxxxxxxxxx', ...body }) },
   }));
-  return { call, ledger, intake, aiCalls, files, props, ctx };
+  return { call, ledger, intake, aiCalls, files, props, ctx, books };
 }
 
 const expense = (o = {}) => ({

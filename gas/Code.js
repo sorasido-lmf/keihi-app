@@ -129,9 +129,11 @@ function doPost(e) {
   try {
     const req = JSON.parse(e.postData.contents);
     const actions = { init: init_, read: read_, submit: submit_, list: list_, approve: approve_, reject: reject_ };
-    if (!Object.prototype.hasOwnProperty.call(actions, req.action)) throw new AppError('BAD_REQUEST', '不明な操作です');
+    const has = function (o) { return Object.prototype.hasOwnProperty.call(o, req.action); };
+    const book = has(BOOK_ACTIONS); // 徴収・メンバー・収入・収支は Book.js
+    if (!book && !has(actions)) throw new AppError('BAD_REQUEST', '不明な操作です');
     const user = authenticate_(req.idToken);
-    return json_({ ok: true, data: actions[req.action](req, user) });
+    return json_({ ok: true, data: book ? runBook_(req, user) : actions[req.action](req, user) });
   } catch (err) {
     if (err instanceof AppError) {
       return json_({ ok: false, code: err.code, message: err.message, extra: err.extra });

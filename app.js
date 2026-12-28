@@ -1,4 +1,5 @@
 import { GAS_URL, GOOGLE_CLIENT_ID } from './config.js';
+import { createBook, BOOK_VIEWS } from './book.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -9,6 +10,8 @@ let idToken = null;   // 端末には保存しない
 let info = null;      // ログイン後に受付係から届く（科目など）
 let draft = null;     // { image, requestId, ai }
 let mock = null;
+let now = 'home';     // 管理者が最後に開いていた画面
+let book = null;      // 徴収・メンバー・収入・収支（管理者だけ）
 
 class ApiError extends Error {
   constructor(r) { super(r.message); this.code = r.code; this.extra = r.extra; }
@@ -27,7 +30,7 @@ async function api(action, body = {}) {
     }
   }
   if (!r.ok) {
-    if (r.code === 'AUTH') { idToken = null; show('login'); }
+    if (r.code === 'AUTH') { idToken = null; book?.park(); show('login'); }
     throw new ApiError(r);
   }
   return r.data;
@@ -41,10 +44,15 @@ function banner(text, bad = false) {
 }
 
 function show(view) {
+  const inBook = BOOK_VIEWS.includes(view);
   for (const v of ['login', 'shoot', 'edit', 'list']) $('v-' + v).hidden = v !== view;
+  $('v-book').hidden = !inBook;
+  document.body.classList.toggle('wide', inBook);
+  if (view !== 'login' && view !== 'edit') now = view;
+  const tab = view === 'list' && info?.user.admin ? 'shoot' : view;
   document.querySelector('nav').hidden = !info || view === 'login' || view === 'edit';
   document.querySelectorAll('nav button').forEach((b) => {
-    if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    if (b.dataset.view === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
 }
 
@@ -59,8 +67,23 @@ async function onLogin(token) {
     $('ledger').textContent = info.ledger;
     $('post-row').hidden = !info.user.admin;
     banner('');
-    show(draft ? 'edit' : 'shoot'); // 途中でログインが切れても入力は残す
+    const admin = info.user.admin;
+    document.querySelectorAll('nav .admin').forEach((b) => { b.hidden = !admin; });
+    $('nav-shoot').textContent = admin ? '領収書' : '撮る';
+    $('nav-list').hidden = admin;
+    $('to-list').hidden = $('to-shoot').hidden = !admin;
+    if (admin) book ??= createBook({ api, ask, banner });
+    // 途中でログインが切れても入力は残す
+    if (draft) show('edit'); else go(admin ? now : 'shoot');
+    if (admin) book.resume();
   } catch (e) { banner(e.message, true); show('login'); }
+}
+
+function go(view) {
+  if (view === 'list') { loadList(); return; }
+  show(view);
+  window.scrollTo(0, 0);
+  if (BOOK_VIEWS.includes(view)) book.open(view);
 }
 
 function loadGoogle() {
@@ -283,9 +306,11 @@ document.querySelector('nav').onclick = (e) => {
   const v = e.target.dataset.view;
   if (!v) return;
   banner('');
-  if (v === 'list') loadList(); else show(v);
+  go(v);
 };
-window.addEventListener('beforeunload', (e) => { if (draft) e.preventDefault(); });
+$('to-list').onclick = () => { banner(''); go('list'); };
+$('to-shoot').onclick = () => { banner(''); go('shoot'); };
+window.addEventListener('beforeunload', (e) => { if (draft || book?.busy()) e.preventDefault(); });
 
 show('login');
 if (demo) {
