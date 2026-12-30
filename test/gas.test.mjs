@@ -113,6 +113,26 @@ test('読み取り：途中で切れた応答は使わず、1回だけやり直�
   assert.equal(w.aiCalls().length, 2);
 });
 
+test('読み取り：通信が切れても、本人だけが結果を受け取り直せる', () => {
+  const w = world({ claude: () => answer() });
+  assert.equal(w.call(STAFF, 'readResult', { requestId: ID }).data.state, 'none');
+  w.call(STAFF, 'read', { image: IMG, requestId: ID });
+  const r = w.call(STAFF, 'readResult', { requestId: ID }).data;
+  assert.deepEqual([r.state, r.data.total], ['done', 800]);
+  assert.equal(w.call(BOSS, 'readResult', { requestId: ID }).data.state, 'none');
+  assert.equal(w.aiCalls().length, 1);
+  const f = world({ claude: () => [400, { error: { message: 'credit balance is too low' } }] });
+  f.call(STAFF, 'read', { image: IMG, requestId: ID });
+  assert.match(f.call(STAFF, 'readResult', { requestId: ID }).data.message, /利用枠/);
+});
+
+test('登録と記入が済んだものを送り直しても、エラーにせず同じ行を返す', () => {
+  const w = world();
+  const a = submit(w, BOSS, { post: true }).data;
+  assert.deepEqual(submit(w, BOSS, { post: true }).data, a);
+  assert.equal(w.intake.rows.length, 2);
+});
+
 test('読み取り：利用枠切れと1日の上限を伝える', () => {
   assert.match(read(world({ claude: () => [400, { error: { message: 'Your credit balance is too low' } }] })).message, /利用枠/);
   const w = world({ claude: () => answer() });

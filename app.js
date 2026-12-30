@@ -17,16 +17,30 @@ class ApiError extends Error {
   constructor(r) { super(r.message); this.code = r.code; this.extra = r.extra; }
 }
 
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/** 途中で切れたとき、もう一度送っても二重にならない操作（受付番号などで1回だけ書く） */
+const ONCE = ['read', 'approve', 'reject'];
+
 async function api(action, body = {}) {
+  try { return await call(action, body); } catch (e) {
+    if (e.code !== 'NETWORK' || ONCE.includes(action)) throw e;
+    await wait(1500);
+    return call(action, body);
+  }
+}
+
+async function call(action, body) {
   let r;
   if (mock) r = await mock(action, body);
   else {
+    let step = '接続';
     try {
       // 本文は text/plain で送る（Apps Script は事前確認の通信に答えられないため）
       const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action, idToken, ...body }) });
+      step = '応答 ' + res.status;
       r = await res.json();
     } catch {
-      throw new ApiError({ code: 'NETWORK', message: '通信できませんでした。電波を確かめて、もう一度お試しください。' });
+      throw new ApiError({ code: 'NETWORK', message: `通信できませんでした。電波を確かめて、もう一度お試しください。（${step}）` });
     }
   }
   if (!r.ok) {
@@ -117,6 +131,32 @@ async function toJpeg(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+/** 読み取りを頼む。待つ間に通信が切れたら、受付係に残っている結果を受け取り直す */
+async function readReceipt(mine) {
+  const body = { image: mine.image, requestId: mine.requestId };
+  let lost;
+  try { return await api('read', body); } catch (e) {
+    if (e.code !== 'NETWORK') throw e;
+    lost = e;
+  }
+  let resent = false;
+  for (const end = Date.now() + 90000; Date.now() < end && draft === mine;) {
+    await wait(3000);
+    let r;
+    try {
+      r = await api('readResult', { requestId: mine.requestId });
+      if (r.state === 'none' && !resent) { resent = true; return await api('read', body); }
+    } catch (e) {
+      if (e.code !== 'NETWORK') throw e;
+      lost = e;
+      continue;
+    }
+    if (r.state === 'done') return r.data;
+    if (r.state === 'failed') throw new ApiError({ code: 'AI', message: r.message });
+  }
+  throw lost;
+}
+
 async function onPick(ev) {
   const file = ev.target.files[0];
   ev.target.value = '';
@@ -132,10 +172,14 @@ async function onPick(ev) {
   $('form').hidden = true;
   show('edit');
   try {
-    const ai = await api('read', { image: mine.image });
+    const ai = await readReceipt(mine);
+    if (draft !== mine) return;
     mine.ai = ai;
     fill(ai);
-  } catch (e) { banner(e.message, true); }
+  } catch (e) {
+    if (draft !== mine) return;
+    banner(e.message, true);
+  }
   $('reading').hidden = true;
   $('form').hidden = false;
   markNeeded();

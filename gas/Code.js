@@ -128,7 +128,7 @@ function doGet() { return json_({ ok: true, data: 'keihi-app' }); }
 function doPost(e) {
   try {
     const req = JSON.parse(e.postData.contents);
-    const actions = { init: init_, read: read_, submit: submit_, list: list_, approve: approve_, reject: reject_ };
+    const actions = { init: init_, read: read_, readResult: readResult_, submit: submit_, list: list_, approve: approve_, reject: reject_ };
     const has = function (o) { return Object.prototype.hasOwnProperty.call(o, req.action); };
     const book = has(BOOK_ACTIONS); // 徴収・メンバー・収入・収支は Book.js
     if (!book && !has(actions)) throw new AppError('BAD_REQUEST', '不明な操作です');
@@ -209,7 +209,38 @@ function init_(req, user) {
   };
 }
 
+/**
+ * 読み取りは時間がかかり、待つ間にスマホの通信が切れることがある。
+ * 結果を10分だけ取っておき、画面が readResult で受け取り直せるようにする。
+ */
 function read_(req, user) {
+  const key = readKey_(req, user);
+  if (!key) return readImage_(req, user);
+  const cache = CacheService.getScriptCache();
+  const keep = function (o) { cache.put(key, JSON.stringify(o), 600); };
+  keep({ state: 'running' });
+  try {
+    const data = readImage_(req, user);
+    keep({ state: 'done', data: data });
+    return data;
+  } catch (err) {
+    const known = err instanceof AppError;
+    keep({ state: 'failed', message: known ? err.message : '自動の読み取りができませんでした。手入力で登録できます。' });
+    throw err;
+  }
+}
+
+function readResult_(req, user) {
+  const key = readKey_(req, user);
+  const v = key && CacheService.getScriptCache().get(key);
+  return v ? JSON.parse(v) : { state: 'none' };
+}
+
+function readKey_(req, user) {
+  return /^[0-9a-f-]{36}$/.test(String(req.requestId || '')) ? 'read_' + sha256_(user.email + req.requestId) : '';
+}
+
+function readImage_(req, user) {
   const image = checkImage_(req.image);
   countUsage_(user.email);
   const cats = getCategories_();
@@ -236,7 +267,8 @@ function submit_(req, user) {
     const sheet = intakeSheet_();
     const rows = sheet.getDataRange().getValues().slice(1);
     // 通信が切れて同じものが2回届いても、1件にする
-    if (rows.some(function (r) { return r[COL['受付ID']] === id; })) return { id: id };
+    const again = rows.filter(function (r) { return r[COL['受付ID']] === id; })[0];
+    if (again) return { id: id, ledgerRows: String(again[COL['帳簿の行']] || '') || undefined };
     const warnings = findWarnings_(x, hash, rows, ledgerRows_(), fiscalYear_(prop_('LEDGER_SHEET')));
     if (warnings.length && !req.force) {
       throw new AppError('CONFIRM', '登録の前に確認してください', { warnings: warnings });
@@ -263,7 +295,7 @@ function submit_(req, user) {
     return { id: id };
   });
 
-  if (req.post && user.admin) {
+  if (req.post && user.admin && !saved.ledgerRows) {
     try {
       saved.ledgerRows = approve_({ id: id }, user).ledgerRows;
     } catch (err) {

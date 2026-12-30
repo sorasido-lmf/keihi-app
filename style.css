@@ -139,3 +139,7 @@ dialog.bk h2:first-child{margin:0 0 8px;font-size:20px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(68px + env(safe-area-inset-bottom));background:#18211d;color:#fff;border-radius:12px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:12px;z-index:9;width:max-content;max-width:94vw;min-height:56px;font-size:14px}
 #toast button{background:none;border:1px solid #fff8;border-radius:8px;color:#fff;min-height:40px;padding:0 12px;white-space:nowrap}
 @media(max-width:700px){.bk table:not(.mx) th,.bk table:not(.mx) td{padding:8px 5px;font-size:13px}.bk table:not(.mx) .name{white-space:normal}.bk .list table:not(.mx) .name{padding-left:12px}.bk .kpi{grid-template-columns:1fr 1fr}.bk .kpi b{font-size:22px}}
+
+/* iPhone の日付欄は中身の幅で広がり、画面からはみ出すため */
+input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.5em}

@@ -37,7 +37,7 @@ export function fakeServices(books, props) {
   const cache = {};
   return {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
-    CacheService: { getScriptCache: () => ({ get: (k) => (k.startsWith('req_') ? cache[k] ?? null : null), put: (k, v) => { cache[k] = v; } }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => (/^(req|read)_/.test(k) ? cache[k] ?? null : null), put: (k, v) => { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     SpreadsheetApp: {
       openById: (id) => ({
