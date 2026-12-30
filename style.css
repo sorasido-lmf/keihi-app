@@ -143,3 +143,4 @@ dialog.bk h2:first-child{margin:0 0 8px;font-size:20px}
 /* iPhone の日付欄は中身の幅で広がり、画面からはみ出すため */
 input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.5em}
+#manual{margin-top:12px}

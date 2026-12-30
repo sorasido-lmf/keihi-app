@@ -37,11 +37,13 @@
       <input id="library" type="file" accept="image/*">
       <span>写真から選ぶ</span>
     </label>
+    <button id="manual" class="btn ghost">写真なしで入力する</button>
     <p class="hint">1枚ずつ、四隅が入るように平らに置いて撮ってください。</p>
     <button id="to-list" class="text" hidden>登録した領収書を見る</button>
   </section>
 
   <section id="v-edit" hidden>
+    <h2 id="manual-head" hidden>手動で登録</h2>
     <img id="photo" alt="撮影した領収書">
     <p id="reading" role="status" hidden>領収書を読み取っています…</p>
     <ul id="notes" hidden></ul>

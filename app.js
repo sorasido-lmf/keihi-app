@@ -8,7 +8,7 @@ const demo = new URLSearchParams(location.search).has('demo');
 
 let idToken = null;   // 端末には保存しない
 let info = null;      // ログイン後に受付係から届く（科目など）
-let draft = null;     // { image, requestId, ai }
+let draft = null;     // { image, requestId, ai }。手動登録は image が null
 let mock = null;
 let now = 'home';     // 管理者が最後に開いていた画面
 let book = null;      // 徴収・メンバー・収入・収支（管理者だけ）
@@ -157,6 +157,27 @@ async function readReceipt(mine) {
   throw lost;
 }
 
+const BLANK = { date: '', payee: '', total: null, payment: '', dept: 'P', category: '', memo: '', notes: [] };
+
+/** 写真のない支払い（領収書が出ない、なくしたなど）を手で入れる */
+function startManual() {
+  banner('');
+  draft = { image: null, requestId: crypto.randomUUID(), ai: null };
+  openEdit(false);
+  fill(BLANK);
+  markNeeded();
+}
+
+function openEdit(reading) {
+  const manual = !draft.image;
+  $('photo').hidden = manual;
+  $('manual-head').hidden = !manual;
+  $('reading').hidden = !reading;
+  $('form').hidden = reading;
+  show('edit');
+  window.scrollTo(0, 0);
+}
+
 async function onPick(ev) {
   const file = ev.target.files[0];
   ev.target.value = '';
@@ -167,10 +188,8 @@ async function onPick(ev) {
   const mine = { image: dataUrl.split(',')[1], requestId: crypto.randomUUID(), ai: null };
   draft = mine;
   $('photo').src = dataUrl;
-  fill({ date: '', payee: '', total: null, payment: '', dept: 'P', category: '', memo: '', notes: [] });
-  $('reading').hidden = false;
-  $('form').hidden = true;
-  show('edit');
+  fill(BLANK);
+  openEdit(true);
   try {
     const ai = await readReceipt(mine);
     if (draft !== mine) return;
@@ -270,7 +289,7 @@ async function save(ev) {
   if (!markNeeded()) { banner('色のついた欄を確かめてください。', true); return; }
   const expense = collect();
   const post = info.user.admin && $('f-post').checked;
-  const send = (force) => api('submit', { requestId: draft.requestId, image: draft.image, ai: draft.ai, expense, post, force });
+  const send = (force) => api('submit', { requestId: draft.requestId, image: draft.image, manual: !draft.image, ai: draft.ai, expense, post, force });
   $('save').disabled = true;
   $('save').textContent = '登録しています…';
   try {
@@ -313,7 +332,7 @@ function itemCard(x) {
     card.append(el('p', { textContent: '登録者 ' + x.by }));
     if (/^https:\/\/drive\.google\.com\//.test(x.photo)) {
       card.append(el('a', { href: x.photo, target: '_blank', rel: 'noopener', textContent: '写真を見る' }));
-    }
+    } else if (x.photo) card.append(el('p', { textContent: x.photo }));
   }
   const waiting = x.status === '受付';
   const done = x.status === '転記済';
@@ -337,12 +356,13 @@ function itemCard(x) {
 
 $('camera').onchange = onPick;
 $('library').onchange = onPick;
+$('manual').onclick = startManual;
 $('form').onsubmit = save;
 $('form').addEventListener('input', markNeeded);
 $('form').addEventListener('change', markNeeded);
 $('add-line').onclick = () => { addLine(); markNeeded(); };
 $('cancel').onclick = async () => {
-  if (await ask('入力を破棄しますか', ['この領収書は登録されません'], '破棄する')) { draft = null; banner(''); show('shoot'); }
+  if (await ask('入力を破棄しますか', ['入力した内容は登録されません'], '破棄する')) { draft = null; banner(''); show('shoot'); }
 };
 $('dlg-yes').onclick = () => $('dlg').close('yes');
 $('dlg-no').onclick = () => $('dlg').close('');

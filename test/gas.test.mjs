@@ -183,6 +183,21 @@ test('年度の境目：カードは前年度3月の購入分から帳簿に入�
   assert.equal(submit(world(), BOSS, { post: true, expense: expense({ date: '2026-03-28' }) }).data.ledgerRows, 'A4:G4');
 });
 
+test('手動登録：写真なしで登録と記入ができ、写真の抜けとは区別する', () => {
+  const w = world();
+  const m = (id, o) => w.call(BOSS, 'submit', { requestId: ID.replace(/^1/, id), manual: true, post: true, expense: expense(o) });
+  assert.ok(m('1').data.ledgerRows);
+  assert.equal(w.files.length, 0);
+  assert.equal(w.call(BOSS, 'list').data[0].photo, '写真なし（手動登録）');
+  // 写真なしどうしを「同じ写真」とは扱わないが、日付と金額が同じなら確認を出す
+  assert.ok(m('2', { date: '2026-12-02' }).data.ledgerRows);
+  assert.match(m('3').extra.warnings.join(), /同じ日付・同じ金額/);
+  assert.equal(w.call(BOSS, 'submit', { requestId: ID, expense: expense() }).code, 'INPUT');
+  // 入力者の分は、これまでどおり記入待ちになる
+  const s = w.call(STAFF, 'submit', { requestId: ID.replace(/^1/, '4'), manual: true, post: true, expense: expense({ date: '2026-12-03' }) });
+  assert.equal(s.data.ledgerRows, undefined);
+});
+
 test('内訳の不一致・部門にない科目・写真以外・計算式を防ぐ', () => {
   const w = world();
   assert.match(submit(w, STAFF, { expense: expense({ total: 1600 }) }).message, /合いません/);

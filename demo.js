@@ -59,7 +59,7 @@ export async function mock(action, b) {
         extra: { warnings: ['同じ日付・同じ金額の記録がすでにあります。二重登録でないか確かめてください'] },
       };
     }
-    const item = { ...x, id: b.requestId, by: 'demo@example.com', photo: '', status: '受付', ledgerRows: '' };
+    const item = { ...x, id: b.requestId, by: 'demo@example.com', photo: b.manual ? '写真なし（手動登録）' : '', status: '受付', ledgerRows: '' };
     items.unshift(item);
     return ok({ id: item.id, ledgerRows: b.post ? post(item) : undefined });
   }

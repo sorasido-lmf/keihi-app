@@ -32,6 +32,7 @@ const INTAKE_HEADERS = ['受付ID', '受付日時', '登録者', '領収日', '�
   'メモ', '写真', '写真の指紋', '状態', '処理者', '処理日時', '帳簿の行', 'AIの読み取り'];
 const COL = {};
 INTAKE_HEADERS.forEach(function (h, i) { COL[h] = i; });
+const NO_PHOTO = '写真なし（手動登録）';
 const ST = { NEW: '受付', WORKING: '転記中', DONE: '転記済', REJECTED: '却下' };
 const MAX_IMAGE_CHARS = 9 * 1024 * 1024;
 const DEFAULT_MODEL = 'claude-opus-5-6';
@@ -258,10 +259,12 @@ function readImage_(req, user) {
 
 function submit_(req, user) {
   const x = validateExpense_(req.expense, getCategories_());
-  const image = checkImage_(req.image);
+  // 写真なしは「手動登録」と明示されたときだけ。写真が届かなかっただけのものは通さない
+  const manual = req.manual === true;
+  const image = manual ? '' : checkImage_(req.image);
   const id = String(req.requestId || '');
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError('BAD_REQUEST', '受付IDが正しくありません');
-  const hash = sha256_(image);
+  const hash = manual ? '' : sha256_(image);
 
   const saved = withLock_(function () {
     const sheet = intakeSheet_();
@@ -273,9 +276,12 @@ function submit_(req, user) {
     if (warnings.length && !req.force) {
       throw new AppError('CONFIRM', '登録の前に確認してください', { warnings: warnings });
     }
-    const name = x.date + '_' + x.payee.replace(/[\\/:*?"<>|\s]/g, '_').slice(0, 40) + '_' + x.total + '円.jpg';
-    const file = DriveApp.getFolderById(prop_('FOLDER_ID'))
-      .createFile(Utilities.newBlob(Utilities.base64Decode(image), 'image/jpeg', name));
+    let photo = NO_PHOTO;
+    if (!manual) {
+      const name = x.date + '_' + x.payee.replace(/[\\/:*?"<>|\s]/g, '_').slice(0, 40) + '_' + x.total + '円.jpg';
+      photo = DriveApp.getFolderById(prop_('FOLDER_ID'))
+        .createFile(Utilities.newBlob(Utilities.base64Decode(image), 'image/jpeg', name)).getUrl();
+    }
     const row = INTAKE_HEADERS.map(function () { return ''; });
     row[COL['受付ID']] = id;
     row[COL['受付日時']] = new Date();
@@ -286,7 +292,7 @@ function submit_(req, user) {
     row[COL['支払方法']] = x.payment;
     row[COL['内訳']] = JSON.stringify(x.lines);
     row[COL['メモ']] = safeText_(x.memo);
-    row[COL['写真']] = file.getUrl();
+    row[COL['写真']] = photo;
     row[COL['写真の指紋']] = hash;
     row[COL['状態']] = ST.NEW;
     row[COL['AIの読み取り']] = safeText_(JSON.stringify(req.ai || null).slice(0, 5000));
@@ -509,7 +515,7 @@ function validateExpense_(x, cats) {
 function findWarnings_(x, hash, intakeRows, ledgerRows, fy) {
   const w = [];
   const alive = intakeRows.filter(function (r) { return r[COL['状態']] !== ST.REJECTED; });
-  if (alive.some(function (r) { return r[COL['写真の指紋']] === hash; })) {
+  if (hash && alive.some(function (r) { return r[COL['写真の指紋']] === hash; })) {
     w.push('同じ写真がすでに登録されています');
   } else {
     const inIntake = alive.some(function (r) {
