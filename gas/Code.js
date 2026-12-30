@@ -32,6 +32,7 @@ const INTAKE_HEADERS = ['受付ID', '受付日時', '登録者', '領収日', '�
   'メモ', '写真', '写真の指紋', '状態', '処理者', '処理日時', '帳簿の行', 'AIの読み取り'];
 const COL = {};
 INTAKE_HEADERS.forEach(function (h, i) { COL[h] = i; });
+const NEAR_DAYS = 14;
 const NO_PHOTO = '写真なし（手動登録）';
 const ST = { NEW: '受付', WORKING: '転記中', DONE: '転記済', REJECTED: '却下' };
 const MAX_IMAGE_CHARS = 9 * 1024 * 1024;
@@ -525,6 +526,11 @@ function findWarnings_(x, hash, intakeRows, ledgerRows, fy) {
       return dateStr_(r[0]) === x.date && x.lines.some(function (l) { return Number(r[4]) === l.amount; });
     });
     if (inIntake || inLedger) w.push('同じ日付・同じ金額の記録がすでにあります。二重登録でないか確かめてください');
+    const near = findNear_(x, alive, ledgerRows);
+    if (near.length) {
+      w.push('近い日付に、似た支払先・同じ金額の記録があります。同じ領収書でないか確かめてください：' + near.slice(0, 3).join('、')
+        + (near.length > 3 ? ' ほか' + (near.length - 3) + '件' : ''));
+    }
   }
   if (!inLedgerRange_(x.date, x.payment, fy)) {
     w.push('領収日が ' + fy + ' 年度の帳簿の期間の外です。受付には残りますが、帳簿には転記されません');
@@ -533,6 +539,32 @@ function findWarnings_(x, hash, intakeRows, ledgerRows, fy) {
   }
   if (x.date > dateStr_(new Date())) w.push('領収日が未来の日付です');
   return w;
+}
+
+/** 日付の書き間違いによる二重登録を見つける。前後 NEAR_DAYS 日で、支払先が似ていて金額が同じ記録 */
+function findNear_(x, alive, ledgerRows) {
+  const amounts = [x.total].concat(x.lines.map(function (l) { return l.amount; }));
+  const hit = function (date, payee, ok) {
+    const days = Math.abs(Date.parse(date) - Date.parse(x.date)) / 86400000;
+    return ok && days > 0 && days <= NEAR_DAYS && samePayee_(payee, x.payee) ? [date + ' ' + payee] : [];
+  };
+  const found = [];
+  ledgerRows.forEach(function (r) {
+    found.push.apply(found, hit(dateStr_(r[0]), String(r[2]), amounts.indexOf(Number(r[4])) >= 0));
+  });
+  // 記入済みのものは帳簿の側で見ているので、受付では記入待ちだけを見る
+  alive.filter(function (r) { return r[COL['状態']] !== ST.DONE; }).forEach(function (r) {
+    found.push.apply(found, hit(dateStr_(r[COL['領収日']]), String(r[COL['支払先']]), Number(r[COL['合計']]) === x.total));
+  });
+  return found.sort();
+}
+
+/** 「ファミリーマート」と「ファミリーマート 北谷上勢頭店」のように、片方がもう片方を含めば同じ支払先とみなす */
+function samePayee_(a, b) {
+  const p = normName_(a);
+  const q = normName_(b);
+  if (!p || !q) return false;
+  return p === q || (Math.min(p.length, q.length) >= 3 && (p.indexOf(q) >= 0 || q.indexOf(p) >= 0));
 }
 
 /** カードは引落月で年度が決まるので、前年度3月の購入分から受け付ける */

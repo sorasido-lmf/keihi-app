@@ -183,6 +183,22 @@ test('年度の境目：カードは前年度3月の購入分から帳簿に入�
   assert.equal(submit(world(), BOSS, { post: true, expense: expense({ date: '2026-03-28' }) }).data.ledgerRows, 'A4:G4');
 });
 
+test('日付が違っても、支払先が似ていて金額が同じなら確認を出す', () => {
+  const w = world();
+  w.ledger.rows.splice(3, 0, [day('2026-11-25'), 'P', 'ファミリーマート', '備品代', 120, '現金', 0]);
+  const go = (o, n = '1', extra = {}) => w.call(STAFF, 'submit', {
+    requestId: ID.replace(/^1/, n), manual: true, ...extra,
+    expense: expense({ date: '2026-11-13', payee: 'ファミリーマート 北谷上勢頭店', total: 120, payment: '現金', lines: [{ dept: 'P', category: '備品代', amount: 120 }], ...o }),
+  });
+  assert.match(go({}).extra.warnings.join(), /近い日付に.*2026-11-25 ファミリーマート$/);
+  assert.ok(go({ date: '2026-11-10' }).ok, '15日離れていれば出さない');
+  assert.ok(go({ payee: 'ローソン' }, '2').ok, '支払先が違えば出さない');
+  assert.ok(go({ total: 130, lines: [{ dept: 'P', category: '備品代', amount: 130 }] }, '3').ok, '金額が違えば出さない');
+  // 記入待ちのものとも比べる。確かめたうえでなら登録できる
+  assert.match(go({}, '4').extra.warnings.join(), /2026-11-10 .*2026-11-25/);
+  assert.ok(go({}, '4', { force: true }).ok);
+});
+
 test('手動登録：写真なしで登録と記入ができ、写真の抜けとは区別する', () => {
   const w = world();
   const m = (id, o) => w.call(BOSS, 'submit', { requestId: ID.replace(/^1/, id), manual: true, post: true, expense: expense(o) });
@@ -190,11 +206,11 @@ test('手動登録：写真なしで登録と記入ができ、写真の抜け�
   assert.equal(w.files.length, 0);
   assert.equal(w.call(BOSS, 'list').data[0].photo, '写真なし（手動登録）');
   // 写真なしどうしを「同じ写真」とは扱わないが、日付と金額が同じなら確認を出す
-  assert.ok(m('2', { date: '2026-12-02' }).data.ledgerRows);
+  assert.ok(m('2', { date: '2026-11-01' }).data.ledgerRows);
   assert.match(m('3').extra.warnings.join(), /同じ日付・同じ金額/);
   assert.equal(w.call(BOSS, 'submit', { requestId: ID, expense: expense() }).code, 'INPUT');
   // 入力者の分は、これまでどおり記入待ちになる
-  const s = w.call(STAFF, 'submit', { requestId: ID.replace(/^1/, '4'), manual: true, post: true, expense: expense({ date: '2026-12-03' }) });
+  const s = w.call(STAFF, 'submit', { requestId: ID.replace(/^1/, '4'), manual: true, post: true, expense: expense({ date: '2026-12-20' }) });
   assert.equal(s.data.ledgerRows, undefined);
 });
 
